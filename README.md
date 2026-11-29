@@ -69,7 +69,7 @@ openwiki visualize --port 4400 --no-open    # porta específica, sem abrir o bro
 openwiki visualize openwiki --export site/graph   # export estático (hospedável)
 ```
 
-## O que roda hoje (`v0.7`)
+## O que roda hoje (`v0.8`)
 
 | Componente | O que faz |
 |---|---|
@@ -78,6 +78,7 @@ openwiki visualize openwiki --export site/graph   # export estático (hospedáve
 | **PlayerProfiler** | infere o perfil (`casual`, `completionist`, `speedrunner`) pela agregação dos eventos com timestamps |
 | **ProgressionAdvisor** | gating (o loop da Forest of Illusion), power-up por contexto, objetivo da área — com `source` e `evidence` da wiki |
 | **knowledge-loader** | wiki OpenWiki (OKF) → `KnowledgeIndex`, fail fast por arquivo/campo |
+| **WorldAdvisor** | agente Python separado: assina `game/profile_changed`, lê a prosa da wiki via MCP e publica dica em pt-BR com `evidence.wikiPage` real — [como rodar](./agents/world-advisor/README.md) |
 | **Console UI** | imprime perfis e recomendações com a origem e a evidência |
 
 O contrato de eventos (7 tópicos, payloads tipados) está em `src/domain/events/game-events.ts` e documentado no [ARCHITECTURE.md](./ARCHITECTURE.md).

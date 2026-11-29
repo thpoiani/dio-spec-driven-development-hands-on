@@ -58,7 +58,7 @@ export interface RecommendationData {
   source: "progression-advisor" | "world-advisor";
   profile: PlayerProfile;
   message: string;
-  evidence: { wikiPage: string };
+  evidence: { wikiPage: string; events?: string[] };
 }
 
 export interface GameEventBase<T extends GameTopic> {

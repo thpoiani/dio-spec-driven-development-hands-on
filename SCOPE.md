@@ -41,6 +41,10 @@ O jogo é **Super Mario World** (reconhecimento imediato da plateia, pré-requis
 | 11 | Terminal nas demos | Execução real, acelerada na edição quando necessário | A execução fica dinâmica; a entrevista é o conteúdo |
 | 12 | Branches | Removidas após o merge; os PRs merged preservam o histórico; `main` sempre final | GitHub navegável; os PRs contam a evolução |
 | 13 | Transporte de eventos | **MQTT real (EMQX 5)** via `@nestjs/microservices`; `EventBusService` abstrato, `MqttEventBus` única implementação de runtime; sem in-memory | A tese começa num broker; a seam é exercitada na gravação; ver [ADR-0001](./docs/adr/0001-mqtt-emqx.md) |
+| 14 | Consumidor inteligente | Agente Python separado em `agents/world-advisor/` (uv), LangChain + OpenRouter, modelo default `google/gemma-4-31b-it:free`, dica em pt-BR | LLM fora do caminho determinístico; não existe Gemini gratuito no OpenRouter em 29/11/2026; ver [ADR-0002](./docs/adr/0002-world-advisor-python-mcp.md) |
+| 15 | Gatilho do agente | Assina **somente** `game/profile_changed`; dedupe em memória por `(sessionId, profile)` | Non-goal: reagir a telemetria/cada evento; uma dica por perfil distinto por sessão |
+| 16 | Evidência do agente | `openwiki_search`/`openwiki_read` via MCP stdio no escopo `super-mario-world` (até `WORLD_ADVISOR_MAX_PAGES` páginas); `wikiPage` deve ser página lida, senão descarta; falha fechada com no máximo um retry | Nunca inventar segredo; sem publicação sem evidência real |
+| 17 | Contrato de recomendação | `game/recommendations` aceita `source: "progression-advisor"` e `"world-advisor"`; `evidence.wikiPage` obrigatório e `events: string[]` opcional | Uma saída só para as duas origens, contrastáveis na mesma fita |
 
 ## 5. Non-goals (explícitos nas specs)
 
@@ -63,8 +67,9 @@ O desenvolvimento acontece em **10 estágios** (que organizam as issues) e em **
 | 05 | issue do estágio | 3 fitas (JSON) + runner com `--speed` + console + `npm run demo` — **barramento in-memory** (sem broker, sem docker) | Offline | `v0.5` ✅ |
 | 06 | issue do estágio | **Upgrade NestJS 11 → 12**: os `@nestjs/*` na v12 (ESM-only — nosso `type: module` ✓), o migration guide revisado (hook ordering, lifecycle), a suíte verde; a **observabilidade nativa** (`@nestjs/observe`) fica disponível para quando o projeto precisar | Offline | `v0.6` ✅ |
 | 07 | #35 (ticket #36) | **Migração MQTT**: EMQX 5 via podman compose, `MqttEventBus` sobre `@nestjs/microservices`, QoS 1 + drenagem, `npm run demo` com observador MQTTX; in-memory removido | Gravado ao vivo | `v0.7` ✅ |
+| 08 | #38 (tickets #39/#40) | **WorldAdvisor**: agente Python separado (MQTT + MCP + OpenRouter), dica em pt-BR com `evidence.wikiPage` real, fakes na suíte, docs/ADR 0002 | Gravado ao vivo | `v0.8` ✅ |
 - O projeto é este repositório; **cada ticket = branch + PR** com `Closes #N`; o merge acontece no fechamento do ticket e a branch é removida — os PRs merged, em ordem, são a evolução do curso.
-- O estágio 07 substitui o barramento in-memory das etapas 02–05 por MQTT real; os estágios seguintes são definidos em sessão de trabalho.
+- O estágio 07 substitui o barramento in-memory das etapas 02–05 por MQTT real; o estágio 08 acrescenta o agente Python como processo separado, sem tocar nas regras determinísticas; os estágios seguintes são definidos em sessão de trabalho.
 - `@setup-matt-pocock-skills` na raiz ✅ (tracker **GitHub Issues**, labels de triagem, single-context).
 
 ## 7. Checklist de execução

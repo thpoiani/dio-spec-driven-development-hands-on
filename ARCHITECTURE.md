@@ -20,6 +20,7 @@ flowchart TD
     subgraph Consumers ["Consumidores"]
         PP["PlayerProfiler<br/>regras · determinístico"]
         PA["ProgressionAdvisor<br/>regras · determinístico"]
+        WA["WorldAdvisor<br/>Python · LLM · processo separado"]
     end
 
     subgraph KB ["Base de conhecimento — camada única"]
@@ -36,7 +37,7 @@ flowchart TD
     B -->|@EventPattern 'game/#'| EB
     EB -->|telemetria| PP
     EB -->|telemetria| PA
-    EB -->|telemetria + profile_changed| WA
+    EB -->|profile_changed| WA
     W --> L
     L -->|KnowledgeIndex| PA
     W -->|openwiki_search / openwiki_read| WA
@@ -87,6 +88,14 @@ Princípios:
   - **Próximo objetivo por perfil**: casual → próximo castelo no caminho principal; completionist → segredo faltante na área atual; speedrunner → rota mais curta até o próximo boss.
   - **Gating detectado**: chegou numa área cujo acesso depende de Switch Palace/saída secreta não concluída → recomenda concluir o pré-requisito (o *momento da demo*: Forest of Illusion, §6).
   - **Power-up**: antes de `boss_engaged`, sugere o power-up certo se o inventário não o tem (ex.: Cape Feather para castelo).
+
+### 2.5 `world-advisor` (agente Python, fora do caminho determinístico)
+
+- Processo separado em `agents/world-advisor/`, conectado ao mesmo EMQX. Assina **somente** `game/profile_changed` — telemetria não dispara o agente.
+- Retrieval da prosa da wiki via MCP stdio (`openwiki mcp --host opencode`): `openwiki_search` no escopo `super-mario-world` e `openwiki_read` de até `WORLD_ADVISOR_MAX_PAGES` páginas/seções.
+- `AdviceModel` usa LangChain/`ChatOpenAI` sobre OpenRouter (`google/gemma-4-31b-it:free` por default) com structured output Pydantic (`message` + `wikiPage`) e prompt em pt-BR.
+- Publica `game/recommendations` com `source: "world-advisor"`, `evidence.wikiPage` **exatamente igual** a uma página lida no retrieval e `events: ["game/profile_changed"]`. Página inventada, retrieval/LLM falhando ou perfil repetido na sessão (dedupe em memória por `(sessionId, profile)`) → **não publica** (falha fechada, no máximo um retry).
+- As regras de `PlayerProfiler` e `ProgressionAdvisor` não conhecem LLM, MCP nem o agente: o contrato de eventos é a única interface entre eles.
 
 ### 2.6 `knowledge-loader` + `openwiki/` (a camada de conhecimento)
 
@@ -186,14 +195,15 @@ dio-spec-driven-development-hands-on/
 | `inventory_opened` | `{ reason: "check" \| "collect" }` | sinal de perfil |
 | `boss_engaged` | `{ boss: BossId, level: LevelId }` | castelos/fortalezas |
 
-Envelope comum de todo evento: `{ type, sessionId, ts, data }`.
+Envelope comum de todo evento: `{ type, sessionId, ts, data }`. No fio MQTT, `@nestjs/microservices` o transporta como `{ pattern: event.type, data: event }` (`ClientProxy.emit`); o adaptador Python do `WorldAdvisor` desembrulha esse envelope ao receber e o reconstrói ao publicar — é o que faz a ponte `@EventPattern("game/#")` entregar a recomendação ao console.
 
 ### 4.2 Eventos derivados
 
 | Tópico | Publicado por | Payload |
 |---|---|---|
 | `game/profile_changed` | PlayerProfiler | `{ profile: "casual" \| "completionist" \| "speedrunner", confidence: number, signals: string[] }` |
-| `game/recommendations` | ProgressionAdvisor | `{ source: "progression-advisor", profile, message: string, evidence: { wikiPage?: string, events: string[] } }` |
+| `game/recommendations` | ProgressionAdvisor | `{ source: "progression-advisor", profile, message: string, evidence: { wikiPage: string, events?: string[] } }` |
+| `game/recommendations` | WorldAdvisor | `{ source: "world-advisor", profile, message: string (pt-BR), evidence: { wikiPage: string, events?: string[] } }` — `wikiPage` é a página lida via MCP |
 
 ### 4.3 Glossário (semilla para o `GLOSSARY.md` das skills)
 
@@ -236,10 +246,11 @@ Power-ups como "equipamento": **Cape Feather** (voo — ideal para castelos), **
 | **completionist.ts** | Secret exits, Switch Palaces, Dragon Coins, inventário constante, revisita áreas | Perfil `completionist`; dicas do que falta coletar por área; caminho para a Star Road |
 | **speedrunner.ts** | Deltas curtos, direto aos castelos (Iggy → Ludwig → Roy → Wendy → Larry), zero desvios | Perfil `speedrunner`; ProgressionAdvisor dá o próximo objetivo; a leitura rica da wiki complementa a rota |
 
-`npm run demo -- fita=casual` sobe o EMQX, espera o MQTTX confirmar a subscrição, publica a fita no broker e imprime as recomendações no console enquanto os eventos aparecem no MQTTX. A fita padrão é `casual`; `speed=<n>` acelera os delays.
+`npm run demo -- fita=casual` sobe o EMQX, espera o MQTTX confirmar a subscrição, publica a fita no broker e imprime as recomendações no console enquanto os eventos aparecem no MQTTX. A fita padrão é `casual`; `speed=<n>` acelera os delays. Para ver as duas origens na mesma fita, inicie o `world-advisor` antes da demo (instruções em [`agents/world-advisor/README.md`](./agents/world-advisor/README.md)): o observador `mqttx sub -t 'game/#'` mostra `progression-advisor` e `world-advisor` publicando em `game/recommendations`.
 
 ## 7. Testes
 
 - **Unitários por componente** com o double síncrono do contrato (`tests/helpers/event-bus-double.ts`) e fitas mínimas: profiler (sinais → perfil), progression (gating → recomendação), loader (frontmatter → índice; campo faltante = erro de schema da wiki), console (formatação com origem/evidência).
 - **`MqttEventBus`**: ClientProxy falso verifica tópico, envelope, QoS 1, entrega local isolada e drenagem com ack.
 - **Contrato de eventos**: schema/tipo compartilhado — quebrar o payload quebra o build. A CI roda sem broker (`npm test` + `npm run typecheck` + `npm run check:wiki`).
+- **`world-advisor`**: suíte Python (`uv run pytest`) com fakes de MCP, LLM e barramento — sem broker, chave de API ou servidor MCP; job separado na CI.
