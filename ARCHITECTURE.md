@@ -11,7 +11,11 @@ flowchart TD
         PR["playthrough-runner<br/>lê uma fita de eventos e publica"]
     end
 
-    T["EventBus in-memory<br/>tópicos: game/telemetry/&lt;evento&gt;"]
+    subgraph Broker ["EMQX 5 — podman compose (sem credenciais)"]
+        B["MQTT broker<br/>tópicos game/# · QoS 1"]
+    end
+
+    EB["MqttEventBus = contrato EventBusService<br/>publish → ClientProxy.emit · subscribe ← @EventPattern('game/#')"]
 
     subgraph Consumers ["Consumidores"]
         PP["PlayerProfiler<br/>regras · determinístico"]
@@ -27,22 +31,24 @@ flowchart TD
         UI["console-ui<br/>assina game/recommendations"]
     end
 
-    PR --> T
-    T -->|telemetria| PP
-    T -->|telemetria| PA
-    T -->|telemetria + profile_changed| WA
+    PR --> EB
+    EB -->|publish| B
+    B -->|@EventPattern 'game/#'| EB
+    EB -->|telemetria| PP
+    EB -->|telemetria| PA
+    EB -->|telemetria + profile_changed| WA
     W --> L
     L -->|KnowledgeIndex| PA
     W -->|openwiki_search / openwiki_read| WA
-    PP -->|"publica game/profile_changed"| T
-    PA -->|"publica game/recommendations"| T
-    WA -->|"publica game/recommendations"| T
-    T --> UI
+    PP -->|"publica game/profile_changed"| EB
+    PA -->|"publica game/recommendations"| EB
+    WA -->|"publica game/recommendations"| EB
+    EB --> UI
 ```
 
 Princípios:
 
-- **Um só contrato de evento** governa os consumidores — a spec define o evento.
+- **Um só contrato de evento** governa os consumidores — a spec define o evento; o transporte é substituível sem tocar nas regras.
 - **Determinismo onde importa**: profiler e progression advisor são agregação/regras (testáveis, instantâneos).
 - **A wiki é a única fonte de conhecimento**: o frontmatter OKF alimenta o motor; a prosa alimenta a leitura rica. Não existe `graph.ts` paralelo (impossível haver drift entre as camadas).
 
@@ -50,14 +56,16 @@ Princípios:
 
 ### 2.1 `playthrough-runner` (a "fita" do jogo)
 
-- Lê um arquivo de playthrough (`src/playthroughs/<perfil>.ts`) contendo uma sequência de eventos com timestamps e publica cada um no `EventBus`, respeitando o intervalo entre eles.
+- Lê uma fita JSON (`src/game/fitas/<perfil>.json`) com `delayMs`, `topic` e `data`, e publica cada entrada no `EventBus` com o `ts` acumulado da sessão, respeitando `delayMs ÷ speed`. Cada publicação é drenada antes da próxima para preservar a ordem observável.
 - Representa o "jogo rodando" — no mundo real, seria o componente que captura a telemetria da tela de jogo (fora de escopo).
-- 3 fitas oficiais: `casual.ts`, `completionist.ts`, `speedrunner.ts` (§6).
+- 3 fitas oficiais: `casual.json`, `completionist.json`, `speedrunner.json` (§6).
 
 ### 2.2 `event-bus` (a seam do sistema)
 
-- **Interface `EventBus`**: `publish(topic, event)` / `subscribe(topic, handler)`, tipada por evento.
-- **`InMemoryEventBus`**: usado nos testes e no demo sem docker. A interface é o que permite trocar o transporte sem tocar nos consumidores.
+- **Contrato abstrato `EventBusService`**: `publish(event)` (o tópico é `event.type`), `subscribe(topic, handler)` e `drain(): Promise<void>`, tipados por evento. É o que os consumidores injetam.
+- **`MqttEventBus`**: única implementação de runtime, resolvida por `EventBusModule` via `useClass`. `publish` usa `ClientProxy.emit` com `MqttRecordBuilder.setQoS(1)`; `deliver` entrega as mensagens recebidas pela ponte `@EventPattern("game/#", { qos: 1 })`; `drain` espera os acks e um curto silêncio (timeout 2s) antes do `app.close()`.
+- **Double de teste**: `tests/helpers/event-bus-double.ts` implementa o mesmo contrato de forma síncrona. Não existe transporte in-memory no runtime — a CI roda sem broker.
+- Detalhes e alternativas em [ADR-0001](./docs/adr/0001-mqtt-emqx.md).
 
 ### 2.3 `player-profiler` (determinístico)
 
@@ -122,14 +130,21 @@ Atrás do bloco "!" há uma keyhole escondida...
     a área alta sem tomar dano.
 ```
 
-### 2.8 Infra
+### 2.8 Infra (MQTT)
 
-## 3. Estrutura de pastas (proposta — NestJS com camadas DDD)
+- **`compose.yaml`**: `emqx/emqx:5`, somente a porta `1883:1883`, healthcheck via `emqx_ctl status`. Sem usuário, senha ou dashboard exposto; conexões anônimas.
+- **`npm run broker:up` / `broker:down`**: `podman compose up -d` / `down` (scripts npm); `npm run demo` sobe o broker automaticamente.
+- **`src/infrastructure/mqtt/mqtt-config.ts`**: `MQTT_URL` (padrão `mqtt://127.0.0.1:1883`, sobreponível por env), opções do microserviço (`subscribeOptions.qos = 1`, graceful shutdown).
+- **`src/infrastructure/mqtt/broker.ts`**: espera a porta abrir, inicia o observador `mqttx sub -t 'game/#'` (devDependency `mqttx-cli`) e **só libera a publicação depois do `Subscribed to game/#`**; o CLI é lento para iniciar e sem essa sincronização a fita passaria antes da subscrição.
+- **`npm start`**: microserviço MQTT puro (`NestFactory.createMicroservice`), sem adapter HTTP; exige broker já rodando.
+- **Payload no broker**: envelope Nest `{ pattern, data: { type, sessionId, ts, data } }` — o consumidor vê apenas o envelope interno.
+
+## 3. Estrutura de pastas (NestJS com camadas DDD)
 
 ```text
 dio-spec-driven-development-hands-on/
-├── package.json / tsconfig.json / vitest.config.ts
-├── AGENTS.md / CODING_STANDARDS.md / GLOSSARY.md / docs/agents/
+├── package.json / tsconfig.json / vitest.config.ts / compose.yaml
+├── AGENTS.md / CODING_STANDARDS.md / GLOSSARY.md / docs/adr/ / docs/agents/
 ├── docs/openwiki-setup.md           # guia de setup da base de conhecimento
 ├── knowledge/sources/               # digests das fontes (detonado, SM Wiki)
 ├── openwiki/                        # base de conhecimento dos jogos (OKF v0.2)
@@ -143,19 +158,20 @@ dio-spec-driven-development-hands-on/
 ├── .github/workflows/ci.yml         # CI: typecheck + test + check:wiki
 └── src/
     ├── domain/                      # PURO, sem Nest — entidades e regras
-    │   ├── events/                  # os 5 tipos canônicos + envelope
+    │   ├── events/                  # os 7 tópicos canônicos + envelope
     │   ├── profiler/                # regras de inferência de perfil (funções puras)
     │   └── progression/             # regras de progressão (sobre o KnowledgeIndex)
     ├── application/                 # Nest services (orquestração)
-    │   ├── event-bus/               # EventBus sobre EventEmitter2 (@nestjs/event-emitter)
-    │   ├── profiler/                # PlayerProfiler service (@OnEvent)
-    │   └── advisor/                 # ProgressionAdvisor service (@OnEvent)
+    │   ├── event-bus/               # contrato abstrato + MqttEventBus + ponte @EventPattern
+    │   ├── profiler/                # PlayerProfiler service
+    │   └── advisor/                 # ProgressionAdvisor service
     ├── infrastructure/              # adapters
     │   ├── knowledge/               # loader OKF → KnowledgeIndex
+    │   └── mqtt/                    # config do microserviço + lifecycle do broker/MQTTX
     ├── game/                        # playthrough-runner: as 3 fitas de eventos
     └── presentation/                # console-ui
 ├── scripts/check-wiki.mjs           # validador do schema da wiki (CI)
-└── test/                            # suíte (vitest)
+└── tests/                           # suíte (vitest) + helpers/ (double do EventBus)
 ```
 
 ## 4. Contratos
@@ -220,9 +236,10 @@ Power-ups como "equipamento": **Cape Feather** (voo — ideal para castelos), **
 | **completionist.ts** | Secret exits, Switch Palaces, Dragon Coins, inventário constante, revisita áreas | Perfil `completionist`; dicas do que falta coletar por área; caminho para a Star Road |
 | **speedrunner.ts** | Deltas curtos, direto aos castelos (Iggy → Ludwig → Roy → Wendy → Larry), zero desvios | Perfil `speedrunner`; ProgressionAdvisor dá o próximo objetivo; a leitura rica da wiki complementa a rota |
 
-`npm run demo` executa as três em sequência (ou por parâmetro) no barramento in-memory.
+`npm run demo -- fita=casual` sobe o EMQX, espera o MQTTX confirmar a subscrição, publica a fita no broker e imprime as recomendações no console enquanto os eventos aparecem no MQTTX. A fita padrão é `casual`; `speed=<n>` acelera os delays.
 
 ## 7. Testes
 
-- **Unitários por componente** com `InMemoryEventBus` e fitas mínimas: profiler (sinais → perfil), progression (gating → recomendação), loader (frontmatter → índice; campo faltante = erro de schema da wiki).
-- **Contrato de eventos**: schema/tipo compartilhado — quebrar o payload quebra o build.
+- **Unitários por componente** com o double síncrono do contrato (`tests/helpers/event-bus-double.ts`) e fitas mínimas: profiler (sinais → perfil), progression (gating → recomendação), loader (frontmatter → índice; campo faltante = erro de schema da wiki), console (formatação com origem/evidência).
+- **`MqttEventBus`**: ClientProxy falso verifica tópico, envelope, QoS 1, entrega local isolada e drenagem com ack.
+- **Contrato de eventos**: schema/tipo compartilhado — quebrar o payload quebra o build. A CI roda sem broker (`npm test` + `npm run typecheck` + `npm run check:wiki`).

@@ -1,4 +1,3 @@
-import { EventEmitter2 } from "@nestjs/event-emitter";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   GAME_TOPIC,
@@ -7,6 +6,7 @@ import {
 } from "../src/domain/events/game-events.js";
 import { EventBusService } from "../src/application/event-bus/event-bus.service.js";
 import { PlayerProfilerService } from "../src/application/profiler/player-profiler.service.js";
+import { EventBusDouble } from "./helpers/event-bus-double.js";
 
 interface ProfileChangedView {
   profile: string;
@@ -48,7 +48,7 @@ describe("PlayerProfiler (pela seam do barramento)", () => {
 
   beforeEach(() => {
     profiles = [];
-    bus = new EventBusService(new EventEmitter2());
+    bus = new EventBusDouble();
     new PlayerProfilerService(bus);
     bus.subscribe("game/profile_changed", (e) => {
       const data = e.data as unknown as Omit<ProfileChangedView, "sessionId">;

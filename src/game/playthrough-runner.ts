@@ -67,6 +67,8 @@ const sleep = (ms: number): Promise<void> =>
  * Publica os eventos da fita no barramento, respeitando o pacing
  * (`delayMs` ÷ speed entre eventos). O `ts` de cada evento é o tempo
  * acumulado da sessão — determinístico nos testes com `--speed 0`.
+ * Cada publicação é drenada antes da próxima: o ack MQTT e a entrega aos
+ * consumidores preservam a ordem observável da fita.
  */
 export async function runPlaythrough(
   fita: Fita,
@@ -86,6 +88,7 @@ export async function runPlaythrough(
       ts: elapsed,
       data: event.data,
     } as unknown as GameEvent);
+    await bus.drain();
     published.push({ ...event, ts: elapsed });
   }
   return published;

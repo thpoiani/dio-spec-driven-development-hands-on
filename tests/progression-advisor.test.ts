@@ -1,4 +1,3 @@
-import { EventEmitter2 } from "@nestjs/event-emitter";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   GAME_TOPIC,
@@ -12,6 +11,7 @@ import {
 } from "../src/domain/knowledge/knowledge-index.js";
 import { EventBusService } from "../src/application/event-bus/event-bus.service.js";
 import { ProgressionAdvisorService } from "../src/application/advisor/progression-advisor.service.js";
+import { EventBusDouble } from "./helpers/event-bus-double.js";
 
 interface RecommendationView {
   source: string;
@@ -74,7 +74,7 @@ describe("ProgressionAdvisor (pela seam do barramento)", () => {
 
   beforeEach(() => {
     recommendations = [];
-    bus = new EventBusService(new EventEmitter2());
+    bus = new EventBusDouble();
     new ProgressionAdvisorService(bus, FIXTURE_INDEX);
     bus.subscribe("game/recommendations", (e) => {
       const data = e.data as unknown as Omit<RecommendationView, "sessionId">;

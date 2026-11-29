@@ -20,11 +20,13 @@ Em conflito entre código e documentos, **os documentos vencem** — e devem ser
 - [x] **Etapa 04 — concluída** (`v0.4`): `PlayerProfiler` (a inferência dos 3 perfis com thresholds explícitos) + `ProgressionAdvisor` (o gating, o power-up, o objetivo — com `source`/`evidence`) — PRs #25/#26
 - [x] **Etapa 05 — concluída** (`v0.5`): demo in-memory — 3 fitas JSON (casual/completionist/speedrunner), runner com `--speed`, console com a origem/evidência (Issue #27 fechada)
 - [x] **Etapa 06 — concluída** (`v0.6`): upgrade NestJS 11 → 12 (ESM-only, Standard Schema) — a observabilidade nativa (`@nestjs/observe`) fica disponível para quando o projeto precisar
+- [x] **Etapa 07 — concluída** (`v0.7`): transporte MQTT real (Issue #35, ticket #36) — EMQX 5 via podman compose, `MqttEventBus` sobre `@nestjs/microservices` (QoS 1 + `drain`), `npm run demo` com observador MQTTX; `@nestjs/event-emitter` removido do runtime, testes com double do contrato — ver [ADR-0001](./docs/adr/0001-mqtt-emqx.md)
+
 ## Fluxo de trabalho por etapa
 
 1. **Um ticket por vez, na ordem da fronteira** (issues com blockers fechados, ver §6). Cada **ticket** = uma branch `ticket/<issue>-<slug>` + um **PR próprio** para a `main` com `Closes #N` no corpo — o merge no fechamento do ticket (verde: TDD/review) mantém a `main` sempre com código funcional. A branch é **removida após o merge**; o PR merged continua acessível e, em ordem, conta a evolução do projeto.
 2. Etapas com conteúdo de conhecimento (01, 10) são **manuais com apoio do agente** (Thiago roda o OpenWiki; o agente converte/valida páginas). Estágios de código seguem TDD.
-3. Os estágios gravados (o transporte e o consumidor inteligente) só existem como *gravação* — se estiver trabalhando neles fora de gravação, pare no preparo dos artefatos e confirme com o Thiago.
+3. O estágio gravado do consumidor inteligente (`WorldAdvisor`) só existe como *gravação* — se estiver trabalhando nele fora de gravação, pare no preparo dos artefatos e confirme com o Thiago. O transporte MQTT (etapa 07) já foi gravado e concluído.
 
 ## Decisões vinculantes (não reabrir sem o Thiago)
 
@@ -32,16 +34,17 @@ Em conflito entre código e documentos, **os documentos vencem** — e devem ser
 - **Camada de conhecimento única**: `openwiki/` no formato OKF v0.2, commitada, **organizada por jogo** (`openwiki/<game-slug>/` — jogo novo = pasta nova). O motor de regras consome o **frontmatter** (via knowledge-loader); o agente consome a **prosa**. Não criar `graph.ts` paralelo. **A wiki contém apenas conhecimento de jogo** — nada de documentação de projeto.
 - **LLM só no WorldAdvisor**: `PlayerProfiler` e `ProgressionAdvisor` são regras puras, determinísticos e testáveis. Non-goal: agente reagir a cada evento.
 - **Perfis**: `casual`, `completionist`, `speedrunner` — inferidos por agregação de eventos (com timestamps), publicados como `game/profile_changed`.
+- **Transporte**: MQTT real via `@nestjs/microservices` com EMQX 5 sem credenciais; `EventBusService` é contrato abstrato e `MqttEventBus` a única implementação de runtime — **sem barramento in-memory**. Os 7 tópicos `game/#` usam QoS 1 e `drain()` antes de fechar. Ver [ADR-0001](./docs/adr/0001-mqtt-emqx.md).
 
 ## Contratos e detalhes
 
-- Non-goals do projeto (não implementar): captura/OCR de screenshot, LLM no caminho determinístico, UI, Kafka/RabbitMQ, agente reagindo a cada evento.
+- Non-goals do projeto (não implementar): captura/OCR de screenshot, LLM no caminho determinístico, UI, Kafka/RabbitMQ, persistência/replay, TLS/autenticação MQTT, agente reagindo a cada evento.
 
 ## Agent skills
 
 ### Issue tracker
 
-Issues and specs live as **GitHub Issues** on this repository (público; `gh` CLI). Spec = issue-pai do estágio; tickets = sub-issues com dependências nativas. PRs das etapas ficam abertos para os alunos (não são surface de triagem). See `docs/agents/issue-tracker.md`.
+Issues and specs live as **GitHub Issues** on this repository (público; `gh` CLI). Spec = issue-pai do estágio; tickets = sub-issues com dependências nativas. Cada ticket tem um PR próprio, merged em ordem com `Closes #N`; a branch é removida após o merge. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
@@ -53,7 +56,7 @@ Single-context: one `GLOSSARY.md` + `docs/adr/` at the project root. See `docs/a
 
 ### Naming
 
-The `Avoid:` lists in `GLOSSARY.md` bind identifiers too — reviewers treat them as the naming standard. Vocabulário do domínio é o do jogo (Super Mario World): *Avoid* "quest" e "batalha" — see `GLOSSARY.md` (criado pelo `/domain-modeling`) e `SCOPE.md` §4.
+The `Avoid:` lists in `GLOSSARY.md` bind identifiers too — reviewers treat them as the naming standard. Vocabulário do domínio é o do jogo (Super Mario World): *Avoid* "quest" e "batalha" — see `GLOSSARY.md` e `SCOPE.md` §4.
 
 <!-- OPENWIKI:START -->
 

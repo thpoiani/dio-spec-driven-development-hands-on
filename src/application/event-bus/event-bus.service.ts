@@ -1,45 +1,22 @@
-import { Inject, Injectable } from "@nestjs/common";
-import { EventEmitter2 } from "@nestjs/event-emitter";
 import { type GameEvent, type GameTopic } from "../../domain/events/game-events.js";
 
 /**
- * O barramento de eventos in-memory — a seam única do sistema.
+ * A seam do sistema — o contrato de eventos, independente do transporte.
  *
- * Contrato: entrega síncrona, em série, na ordem de publicação. Um handler
- * que lança exceção é capturado e logado — os demais assinantes do mesmo
- * tópico recebem normalmente.
- *
- * O `topic` é o `type` do evento: publicar e assinar falam a mesma string,
- * e a migração para MQTT (etapa 07) troca o transporte sem tocar neste
- * contrato.
+ * `publish` e `subscribe` falam a mesma string de tópico (`event.type`).
+ * `drain` permite ao produtor esperar que o transporte esvazie as mensagens
+ * pendentes antes de encerrar o processo. A única implementação de runtime
+ * é `MqttEventBus`; os testes usam um double em `tests/helpers/`.
  */
-@Injectable()
-export class EventBusService {
-  constructor(
-    @Inject(EventEmitter2) private readonly emitter: EventEmitter2,
-  ) {}
+export abstract class EventBusService {
+  abstract publish<T extends GameTopic>(event: GameEvent<T>): void;
+  abstract publish(event: GameEvent): void;
 
-  publish<T extends GameTopic>(event: GameEvent<T>): void;
-  publish(event: GameEvent): void;
-  publish(event: GameEvent): void {
-    this.emitter.emit(event.type, event);
-  }
-
-  subscribe<T extends GameTopic>(
+  abstract subscribe<T extends GameTopic>(
     topic: T,
     handler: (event: GameEvent<T>) => void,
   ): void;
-  subscribe(topic: string, handler: (event: GameEvent) => void): void;
-  subscribe(topic: string, handler: (event: GameEvent) => void): void {
-    this.emitter.on(topic, (event: GameEvent) => {
-      try {
-        handler(event);
-      } catch (error) {
-        console.error(
-          `[event-bus] handler falhou no tópico "${topic}":`,
-          error,
-        );
-      }
-    });
-  }
+  abstract subscribe(topic: string, handler: (event: GameEvent) => void): void;
+
+  abstract drain(): Promise<void>;
 }
