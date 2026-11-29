@@ -1,0 +1,22 @@
+[project]
+name = "world-advisor"
+version = "0.1.0"
+description = "Consumidor inteligente do Game Copilot: dica em linguagem natural com evidência da wiki"
+requires-python = ">=3.12"
+dependencies = [
+    "langchain>=1.0",
+    "langchain-openai>=1.0",
+    "mcp>=1.0",
+    "pydantic>=2",
+    "pydantic-settings>=2",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
