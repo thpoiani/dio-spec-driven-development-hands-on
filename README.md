@@ -6,7 +6,7 @@ Assistente de gameplay: **telemetria de gameplay → barramento de eventos → m
 
 ## Como executar
 
-Requisitos: **Node 22+** e npm.
+Requisitos: **Node 22+**, npm e **Podman com `podman compose`** (broker MQTT na porta 1883).
 
 ```bash
 npm install
@@ -14,7 +14,7 @@ npm install
 
 ### Demo (o momento canônico)
 
-As três fitas de playthrough (jogadores `casual`, `completionist` e `speedrunner`) rodam em sequência contra o barramento in-memory:
+O comando sobe o EMQX, espera o MQTTX CLI confirmar a subscrição em `game/#`, publica a fita no broker e imprime as recomendações no console enquanto os eventos aparecem no MQTTX — tudo sem comandos extras:
 
 ```bash
 npm run demo
@@ -26,13 +26,23 @@ Uma fita específica, acelerada (o recomendado para ver o loop do casual na Fore
 npm run demo -- fita=casual speed=2
 ```
 
-### App Nest
-
-Bootstrap do módulo Nest com o barramento e os consumidores registrados:
+O broker também pode ser controlado à parte:
 
 ```bash
+npm run broker:up     # podman compose up -d
+npm run broker:down   # podman compose down
+```
+
+### App Nest
+
+Microserviço MQTT puro (sem HTTP); exige broker já rodando:
+
+```bash
+npm run broker:up
 npm start
 ```
+
+A URL do broker é configurável por `MQTT_URL` (padrão: `mqtt://127.0.0.1:1883`). O broker é stock, sem usuário/senha — somente a porta 1883 é publicada. Ver [ADR-0001](./docs/adr/0001-mqtt-emqx.md).
 
 ### Qualidade
 
@@ -59,11 +69,12 @@ openwiki visualize --port 4400 --no-open    # porta específica, sem abrir o bro
 openwiki visualize openwiki --export site/graph   # export estático (hospedável)
 ```
 
-## O que roda hoje (`v0.6`)
+## O que roda hoje (`v0.7`)
 
 | Componente | O que faz |
 |---|---|
-| **EventBus in-memory** | `@nestjs/event-emitter`: publicação síncrona, entrega em série, isolamento de falha entre assinantes |
+| **MqttEventBus** | contrato `EventBusService` sobre `@nestjs/microservices`: `ClientProxy.emit` com QoS 1, ponte `@EventPattern('game/#')`, `drain()` com ack antes de fechar |
+| **EMQX + MQTTX CLI** | broker local sem credenciais (`compose.yaml`) e observador aberto automaticamente pela demo |
 | **PlayerProfiler** | infere o perfil (`casual`, `completionist`, `speedrunner`) pela agregação dos eventos com timestamps |
 | **ProgressionAdvisor** | gating (o loop da Forest of Illusion), power-up por contexto, objetivo da área — com `source` e `evidence` da wiki |
 | **knowledge-loader** | wiki OpenWiki (OKF) → `KnowledgeIndex`, fail fast por arquivo/campo |
@@ -77,10 +88,12 @@ O contrato de eventos (7 tópicos, payloads tipados) está em `src/domain/events
 src/
 ├── domain/          # puro, sem Nest: tipos de evento, regras do profiler, KnowledgeIndex
 ├── application/     # serviços Nest: EventBus, profiler, advisor
-├── infrastructure/  # adapters: knowledge-loader
+├── infrastructure/  # adapters: knowledge-loader + mqtt (config e lifecycle do broker)
 ├── presentation/    # console-ui
 └── game/            # fitas de playthrough (JSON), runner e demo
 ```
+
+O transporte in-memory (`@nestjs/event-emitter`) foi removido; os testes usam um double síncrono do contrato em `tests/helpers/`.
 
 ## Documentação
 
@@ -88,6 +101,8 @@ src/
 |---|---|
 | [SCOPE.md](./SCOPE.md) | Escopo, decisões, non-goals, estágios |
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | Arquitetura, componentes, contratos (eventos, perfis), fitas de demo |
+| [GLOSSARY.md](./GLOSSARY.md) | Vocabulário canônico e lista de *Avoid* (naming) |
+| [ADR-0001](./docs/adr/0001-mqtt-emqx.md) | Decisão do transporte MQTT/EMQX |
 | [slides/outline.md](./slides/outline.md) | Esqueleto da apresentação (skill dio-slides) |
 | [AGENTS.md](./AGENTS.md) | Guia para sessões de agente: estado, fluxo, decisões vinculantes |
 

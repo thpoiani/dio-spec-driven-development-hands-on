@@ -40,12 +40,15 @@ O jogo é **Super Mario World** (reconhecimento imediato da plateia, pré-requis
 | 10 | Postura do operador | Responder com decisões próprias | O método transforma cada resposta em requisito testável |
 | 11 | Terminal nas demos | Execução real, acelerada na edição quando necessário | A execução fica dinâmica; a entrevista é o conteúdo |
 | 12 | Branches | Removidas após o merge; os PRs merged preservam o histórico; `main` sempre final | GitHub navegável; os PRs contam a evolução |
+| 13 | Transporte de eventos | **MQTT real (EMQX 5)** via `@nestjs/microservices`; `EventBusService` abstrato, `MqttEventBus` única implementação de runtime; sem in-memory | A tese começa num broker; a seam é exercitada na gravação; ver [ADR-0001](./docs/adr/0001-mqtt-emqx.md) |
 
 ## 5. Non-goals (explícitos nas specs)
 
 - ❌ Captura e análise de screenshot real (OCR/vision) — o sistema começa nos eventos mockados.
-- ❌ LLM no caminho determinístico — `PlayerProfiler` e `ProgressionAdvisor` são regras puras.
+- ❌ LLM no caminho determinístico — `PlayerProfiler` e `ProgressionAdvisor` são regras puras; LLM apenas no `WorldAdvisor`.
 - ❌ UI/overlay — o sistema termina nas recomendações textuais no console.
+- ❌ Kafka/RabbitMQ, persistência/replay de mensagens, TLS/autenticação MQTT e dashboard do EMQX.
+- ❌ Agente reagindo a cada evento e tracing ponta a ponta.
 
 ## 6. Estágios, tickets e PRs
 
@@ -54,13 +57,14 @@ O desenvolvimento acontece em **10 estágios** (que organizam as issues) e em **
 | # | Estágio (issue-pai) | Entregável | Quando | Tag |
 |---|---|---|---|---|
 | 01 | #1 `knowledge-base` | Wiki OpenWiki do SMW (OKF): schema + mundo + entidades | Offline, com apoio do agente | `v0.1` ✅ |
-| 02 | issue do estágio | **Bootstrap NestJS + DDD**: tipos de evento + EventBus (`@nestjs/event-emitter`, in-memory síncrono) | Offline | `v0.2` |
-| 03 | issue do estágio | `knowledge-loader`: OKF → `KnowledgeIndex` (fail fast) + fixtures | Offline | `v0.3` |
-| 04 | issue do estágio | `PlayerProfiler` (3 perfis) + `ProgressionAdvisor` (services `@OnEvent`) | Offline | `v0.4` |
-| 05 | issue do estágio | 3 fitas (JSON) + runner com `--speed` + console + `npm run demo` — **barramento in-memory** (sem broker, sem docker) | Offline | `v0.5` |
-| 06 | issue do estágio | **Upgrade NestJS 11 → 12**: os `@nestjs/*` na v12 (ESM-only — nosso `type: module` ✓), o migration guide revisado (hook ordering, lifecycle), a suíte verde; a **observabilidade nativa** (`@nestjs/observe`) fica disponível para quando o projeto precisar | Offline | `v0.6` |
+| 02 | issue do estágio | **Bootstrap NestJS + DDD**: tipos de evento + EventBus (`@nestjs/event-emitter`, in-memory síncrono) | Offline | `v0.2` ✅ |
+| 03 | issue do estágio | `knowledge-loader`: OKF → `KnowledgeIndex` (fail fast) + fixtures | Offline | `v0.3` ✅ |
+| 04 | issue do estágio | `PlayerProfiler` (3 perfis) + `ProgressionAdvisor` (services `@OnEvent`) | Offline | `v0.4` ✅ |
+| 05 | issue do estágio | 3 fitas (JSON) + runner com `--speed` + console + `npm run demo` — **barramento in-memory** (sem broker, sem docker) | Offline | `v0.5` ✅ |
+| 06 | issue do estágio | **Upgrade NestJS 11 → 12**: os `@nestjs/*` na v12 (ESM-only — nosso `type: module` ✓), o migration guide revisado (hook ordering, lifecycle), a suíte verde; a **observabilidade nativa** (`@nestjs/observe`) fica disponível para quando o projeto precisar | Offline | `v0.6` ✅ |
+| 07 | #35 (ticket #36) | **Migração MQTT**: EMQX 5 via podman compose, `MqttEventBus` sobre `@nestjs/microservices`, QoS 1 + drenagem, `npm run demo` com observador MQTTX; in-memory removido | Gravado ao vivo | `v0.7` ✅ |
 - O projeto é este repositório; **cada ticket = branch + PR** com `Closes #N`; o merge acontece no fechamento do ticket e a branch é removida — os PRs merged, em ordem, são a evolução do curso.
-- O estágio 06 é o **upgrade NestJS 12** (o migration guide revisado); os estágios seguintes são definidos em sessão de trabalho.
+- O estágio 07 substitui o barramento in-memory das etapas 02–05 por MQTT real; os estágios seguintes são definidos em sessão de trabalho.
 - `@setup-matt-pocock-skills` na raiz ✅ (tracker **GitHub Issues**, labels de triagem, single-context).
 
 ## 7. Checklist de execução

@@ -16,7 +16,7 @@ Issues and specs for this project live as **GitHub Issues** on `thpoiani/dio-spe
 
 ## Pull Requests por estágio
 
-**PRs as a triage/request surface: no.** — mas os **PRs das etapas ficam abertos de propósito**: cada estágio abre um PR **empilhado** (base = branch do estágio anterior) para os alunos analisarem o diff da etapa; o merge só acontece no cenário final, pelo Thiago, na ordem. Issues e PRs compartilham o espaço de números (`#42` pode ser issue ou PR — resolver com `gh pr view 42` e fallback `gh issue view 42`).
+**PRs as a triage/request surface: no.** Cada ticket tem um PR próprio para a `main` com `Closes #N` no corpo; o merge acontece no fechamento do ticket (com TDD/review verdes) e a branch `ticket/<issue>-<slug>` é removida. Os PRs merged, em ordem, são a evolução do projeto e ficam disponíveis para os alunos analisarem o diff de cada etapa. Issues e PRs compartilham o espaço de números (`#42` pode ser issue ou PR — resolver com `gh pr view 42` e fallback `gh issue view 42`).
 
 ## When a skill says "publish to the issue tracker"
 

@@ -1,4 +1,3 @@
-import { EventEmitter2 } from "@nestjs/event-emitter";
 import { describe, expect, it } from "vitest";
 import {
   GAME_TOPIC,
@@ -10,6 +9,7 @@ import {
   runPlaythrough,
 } from "../src/game/playthrough-runner.js";
 import { EventBusService } from "../src/application/event-bus/event-bus.service.js";
+import { EventBusDouble } from "./helpers/event-bus-double.js";
 
 const FITA_CASUAL_JSON = JSON.stringify({
   sessionId: "s1",
@@ -49,7 +49,7 @@ describe("runPlaythrough", () => {
   it("publica os eventos na ordem com o ts acumulado (speed 0, instantâneo)", async () => {
     const fita = parseFita(FITA_CASUAL_JSON);
     const publicados: GameEvent[] = [];
-    const bus = new EventBusService(new EventEmitter2());
+    const bus = new EventBusDouble();
     for (const topic of [
       GAME_TOPIC.areaEntered,
       GAME_TOPIC.levelStarted,
@@ -67,7 +67,7 @@ describe("runPlaythrough", () => {
   it("respeita o pacing com speed 1 (a soma dos delays)", async () => {
     const fita = parseFita(FITA_CASUAL_JSON);
     const publicados: GameEvent[] = [];
-    const bus = new EventBusService(new EventEmitter2());
+    const bus = new EventBusDouble();
     for (const topic of [
       GAME_TOPIC.areaEntered,
       GAME_TOPIC.levelStarted,

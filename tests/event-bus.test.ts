@@ -1,8 +1,8 @@
 import "reflect-metadata";
-import { EventEmitter2 } from "@nestjs/event-emitter";
 import { beforeEach, describe, expect, it } from "vitest";
 import { GAME_TOPIC, type GameEvent, type GameTopic } from "../src/domain/events/game-events.js";
 import { EventBusService } from "../src/application/event-bus/event-bus.service.js";
+import { EventBusDouble } from "./helpers/event-bus-double.js";
 
 function makeEvent<T extends GameTopic>(
   topic: T,
@@ -16,7 +16,7 @@ describe("EventBusService", () => {
   let bus: EventBusService;
 
   beforeEach(() => {
-    bus = new EventBusService(new EventEmitter2());
+    bus = new EventBusDouble();
   });
 
   it("entrega o evento ao assinante do tópico com o payload completo", () => {

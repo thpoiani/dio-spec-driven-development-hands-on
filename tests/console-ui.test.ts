@@ -1,4 +1,3 @@
-import { EventEmitter2 } from "@nestjs/event-emitter";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   GAME_TOPIC,
@@ -9,6 +8,7 @@ import {
   attachConsole,
   formatRecommendation,
 } from "../src/presentation/console/console-ui.js";
+import { EventBusDouble } from "./helpers/event-bus-double.js";
 
 function recommendationEvent(
   ts: number,
@@ -48,7 +48,7 @@ describe("formatRecommendation", () => {
 describe("attachConsole", () => {
   it("imprime cada recomendação via o out injetado", () => {
     const saidas: string[] = [];
-    const bus = new EventBusService(new EventEmitter2());
+    const bus = new EventBusDouble();
     attachConsole(bus, (line) => saidas.push(line));
 
     bus.publish(
