@@ -29,7 +29,7 @@ cp agents/world-advisor/.env.example agents/world-advisor/.env
 | Variável | Default | Uso |
 |---|---|---|
 | `OPENROUTER_API_KEY` | — | credencial do OpenRouter |
-| `WORLD_ADVISOR_MODEL` | `google/gemma-4-31b-it:free` | modelo via LangChain/`ChatOpenAI` |
+| `WORLD_ADVISOR_MODEL` | `google/gemma-4-31b-it` | modelo via LangChain/`ChatOpenAI` (versão paga: a variante `:free` sofre 429 no pool upstream e os modelos free testados não honram o structured output) |
 | `WORLD_ADVISOR_MAX_PAGES` | `3` | limite de páginas lidas por mudança de perfil |
 | `MQTT_URL` | `mqtt://127.0.0.1:1883` | mesmo EMQX da demo |
 | `WORLD_ADVISOR_ROOT` | descoberto por `openwiki/` | raiz do checkout para o MCP (`cwd`) |
@@ -48,6 +48,8 @@ npm run demo -- fita=completionist
 ```
 
 O console e o observador mostram `game/recommendations` de `progression-advisor` e de `world-advisor`. O agente publica no máximo uma dica por `(sessionId, perfil)`; se o modelo citar página fora do retrieval, se o MCP/LLM falhar ou se a chave estiver ausente, nenhuma recomendação é publicada. O retry é único (falha fechada).
+
+A fita dura ~1,85 s em `speed=1`, enquanto uma chamada ao modelo pode levar alguns segundos. Para ver a dica do agente no próprio console da demo, rode `npm run demo -- fita=completionist speed=0.1` (ou mantenha o observador `mqttx sub` aberto depois que a demo terminar).
 
 ## Contrato na hora da publicação
 
