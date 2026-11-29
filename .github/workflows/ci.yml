@@ -18,3 +18,15 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run check:wiki
+
+  world-advisor:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: agents/world-advisor
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+      - run: uv run pytest -q

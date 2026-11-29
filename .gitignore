@@ -2,3 +2,9 @@ node_modules/
 dist/
 .DS_Store
 .github/workflows/openwiki-update.yml
+
+# Python (agents/)
+.venv/
+__pycache__/
+.pytest_cache/
+.env
