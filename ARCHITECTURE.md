@@ -93,7 +93,7 @@ Princípios:
 
 - Processo separado em `agents/world-advisor/`, conectado ao mesmo EMQX. Assina **somente** `game/profile_changed` — telemetria não dispara o agente.
 - Retrieval da prosa da wiki via MCP stdio (`openwiki mcp --host opencode`): `openwiki_search` no escopo `super-mario-world` e `openwiki_read` de até `WORLD_ADVISOR_MAX_PAGES` páginas/seções.
-- `AdviceModel` usa LangChain/`ChatOpenAI` sobre OpenRouter (`google/gemma-4-31b-it:free` por default) com structured output Pydantic (`message` + `wikiPage`) e prompt em pt-BR.
+- `AdviceModel` usa LangChain/`ChatOpenAI` sobre OpenRouter (`google/gemma-4-31b-it` por default) com structured output Pydantic (`message` + `wikiPage`) e prompt em pt-BR.
 - Publica `game/recommendations` com `source: "world-advisor"`, `evidence.wikiPage` **exatamente igual** a uma página lida no retrieval e `events: ["game/profile_changed"]`. Página inventada, retrieval/LLM falhando ou perfil repetido na sessão (dedupe em memória por `(sessionId, profile)`) → **não publica** (falha fechada, no máximo um retry).
 - As regras de `PlayerProfiler` e `ProgressionAdvisor` não conhecem LLM, MCP nem o agente: o contrato de eventos é a única interface entre eles.
 

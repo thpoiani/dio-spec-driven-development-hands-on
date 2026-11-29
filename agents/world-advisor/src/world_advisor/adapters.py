@@ -21,7 +21,7 @@ from pydantic import BaseModel
 from .models import GameEvent
 
 GAME_WIKI_PREFIX = "openwiki/super-mario-world/"
-DEFAULT_MODEL = "google/gemma-4-31b-it:free"
+DEFAULT_MODEL = "google/gemma-4-31b-it"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 
 
